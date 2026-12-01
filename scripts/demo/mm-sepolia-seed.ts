@@ -75,7 +75,7 @@ function buyOrder(token: Address, qty: number, price: number): OrderInput {
 // --market <slug> | MM_MARKET=<slug>: resolve the market's contracts from the
 // order-book-server directory. Absent => the mstr addresses from the deployments file.
 // Quote ladder for a --market run: centred on that market's on-chain mark c, tick
-// = min(1¢, c/4) so a 2% market still gets a sane two-sided book. Mirrors the mstr
+// = min(1¢, c/5) so a 2% market still gets a sane two-sided book. Mirrors the mstr
 // ladder's shape (YES ±1/±3 ticks; NO asks at 1−c +2/+4 ticks, NO bid −2 ticks).
 // YES-implied, the book is symmetric — bids c−t…c−4t, asks c+t…c+3t — so its mid is
 // exactly c and a re-seed never moves the mark (NO asks at 1−c used to put a YES bid AT
@@ -85,7 +85,7 @@ function buyOrder(token: Address, qty: number, price: number): OrderInput {
 const QTY = Number(process.env.MM_QTY ?? 4)
 
 function ladder(c: number): [string, OrderInput][] {
-  const t = Math.min(0.01, c / 4)
+  const t = Math.min(0.01, c / 5)   // c/5: the deepest YES-implied bid, c − 4t, stays above 0
   const r = (x: number) => Math.round(x * 1e4) / 1e4
   const pct = (x: number) => `${(x * 100).toFixed(2)}¢`
   const lv: [string, Address, 'ask' | 'bid', number][] = [
