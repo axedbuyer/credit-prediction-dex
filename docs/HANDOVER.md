@@ -111,10 +111,12 @@ Tests that assert maker/taker must pin order timestamps (a `Date.now()` pair fla
    build ourselves). Script + runbook READY, fork-rehearsed 2026-12-01:
    `contracts/script/TransferRoles.s.sol`, `docs/safe-role-ceremony.md` (23 role assignments
    — admin, `PAUSER_ROLE`, router `ORACLE_ROLE` — to the Safe; hot wallets untouched; renounce
-   refuses until the Safe has executed a transaction). Waiting on the owner: pick the three
-   signers, create the Safe on Base Sepolia, decide team wallet → Safe and whether to keep a
-   pause-only guardian key (runbook §2), then run it. Until then, closing a motion or
-   confirming a credit event needs the deployer key, which exists only in `contracts/.env`.
+   refuses until the Safe has executed a transaction). **Deferred by the owner (2026-12-01):**
+   the deployer stays admin while testnet redeploys and new listings continue, since both are
+   simpler without a Safe in the loop. Run it on the final pre-mainnet contract set: pick the
+   three signers, create the Safe, decide team wallet → Safe and whether to keep a pause-only
+   guardian key (runbook §2). Until then, closing a motion or confirming a credit event needs
+   the deployer key, which exists only in `contracts/.env`.
    Follow-ups: `AddMarket.s.sol` deploy-only mode (after the ceremony the fund grant and
    `register` are Safe transactions — runbook §5); fold in the deploy-script fix below.
 2. **Credit-event dress rehearsal on Sepolia** (requirement 4) — batch 4 flow: open motion

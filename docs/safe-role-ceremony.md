@@ -6,7 +6,10 @@ renounce them. Production-plan requirement 2; a mainnet gate. Script:
 
 Rehearsed 2026-12-01 on a local fork of Base Sepolia, against the live batch-4 registry, with a
 mock Safe: grant, the Safe test transaction, renounce, then `EXPECT=final`. The Safe then opened
-and closed a motion, and the deployer's `pause()` reverted. Not yet run on the real chain.
+and closed a motion, and the deployer's `pause()` reverted. Not yet run on the real chain:
+**deferred by the owner (2026-12-01)** so testnet redeploys and new listings stay one-key
+operations. Run it on the final pre-mainnet contract set. The script reads its markets from
+`MARKET_REGISTRY_ADDRESS`, so it covers whatever registry is live then.
 
 ## 1. What moves, what stays
 
