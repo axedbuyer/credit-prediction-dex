@@ -32,7 +32,7 @@ from `Transfer` events (requirement 1 below).
    — keepers must index YES holders from
    `Transfer`/`TokensMinted` events (startup backfill + live polling), replacing
    `TRACKED_HOLDERS`. Correctness, not polish.
-2. **Key & role ceremony** (not started — `TransferRoles.s.sol` does not exist yet) — deploy a
+2. **Key & role ceremony** (script + runbook ready 2026-12-01; run deferred by the owner until testnet redeploys/listings settle: `docs/safe-role-ceremony.md`) — deploy a
    Safe (2-of-3). New `TransferRoles.s.sol` moves `DEFAULT_ADMIN_ROLE` on every per-market
    contract, the MarketRegistry and the shared InsuranceFund, `ORACLE_ROLE` (credit-event
    attestation), and `PAUSER_ROLE` to the Safe. Keeper and settler get dedicated
