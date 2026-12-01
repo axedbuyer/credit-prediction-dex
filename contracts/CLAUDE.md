@@ -31,6 +31,9 @@ script/DeployMarketRegistry.s.sol — deploys MarketRegistry, registers the exis
 script/AddMarket.s.sol           — env-driven: deploys + wires + registers one more market
                                    against the shared InsuranceFund
 script/MarketScriptBase.sol      — shared wiring/assertions/JSON writers for the two above
+script/TransferRoles.s.sol       — Safe role ceremony (docs/safe-role-ceremony.md): PHASE=grant moves
+                                   every admin/PAUSER/router-ORACLE role to the Safe, PHASE=renounce
+                                   drops the deployer's (permanent; guarded), PHASE=verify reports
 script/GrantMotionRole.s.sol     — HISTORICAL (batch 3, retired): granted the attester CreditMarket
                                    ORACLE_ROLE so it can open motions (batch 4 uses the router)
 deployments/<net>/core.json, markets/<slug>.json — new layout, written only under --broadcast

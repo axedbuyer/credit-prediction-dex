@@ -98,23 +98,25 @@ full redeploy under a new registry, because CreditMarket changed.
 
 ### Tests and CI
 
-`.github/workflows/ci.yml` runs on every PR and push to `main`: `forge test` (252 tests,
+`.github/workflows/ci.yml` runs on every PR and push to `main`: `forge test` (260 tests,
 incl. single- and 2-market stateful invariant suites and the batch-4 escrow solvency suite),
-vitest for order-book-server (131), matching-engine (94) and keepers (275), and a frontend
+vitest for order-book-server (132), matching-engine (94) and keepers (275), and a frontend
 type-check (the frontend has no test suite). Local end-to-end: `scripts/smoke/run-smoke.sh`
-(multi-market anvil smoke incl. the mark-updater, 13/13, ≈1 min). Counts as of 2026-11-19.
+(multi-market anvil smoke incl. the mark-updater, 13/13, ≈1 min). Counts as of 2026-12-01.
 Tests that assert maker/taker must pin order timestamps (a `Date.now()` pair flaked CI — PR #31).
 
 ## Open work, in priority order
 
 1. **Safe role ceremony** (production-plan requirement 2 — the largest launch blocker we can
-   build ourselves). Nothing written yet: deploy a 2-of-3 Safe; write `TransferRoles.s.sol`
-   to move `DEFAULT_ADMIN_ROLE` on every per-market contract + MarketRegistry +
-   InsuranceFund, the OracleRouter attester role (`ORACLE_ROLE`: close + confirm) and
-   `PAUSER_ROLE` to the Safe; keeper, settler, mark updater and the on-call opener keep only
-   their operational role on dedicated hot EOAs; the deployer renounces everything. Until
-   then, closing a motion or confirming a credit event needs the deployer key, which exists
-   only in `contracts/.env`. Fold in the deploy-script fix below.
+   build ourselves). Script + runbook READY, fork-rehearsed 2026-12-01:
+   `contracts/script/TransferRoles.s.sol`, `docs/safe-role-ceremony.md` (23 role assignments
+   — admin, `PAUSER_ROLE`, router `ORACLE_ROLE` — to the Safe; hot wallets untouched; renounce
+   refuses until the Safe has executed a transaction). Waiting on the owner: pick the three
+   signers, create the Safe on Base Sepolia, decide team wallet → Safe and whether to keep a
+   pause-only guardian key (runbook §2), then run it. Until then, closing a motion or
+   confirming a credit event needs the deployer key, which exists only in `contracts/.env`.
+   Follow-ups: `AddMarket.s.sol` deploy-only mode (after the ceremony the fund grant and
+   `register` are Safe transactions — runbook §5); fold in the deploy-script fix below.
 2. **Credit-event dress rehearsal on Sepolia** (requirement 4) — batch 4 flow: open motion
    → flag + claim + Pay carry during it → close (No: escrow paid) on one market, and confirm
    (Yes: refunds, settleYES) on a throwaway market, run through the Safe. Gate for mainnet.
@@ -151,7 +153,7 @@ deploy-mainnet` with a chain-id + `CONFIRM_MAINNET=yes` guard, mainnet USDC pinn
 - Fresh mainnet hot wallets (keeper, settler, liquidator) — never reuse testnet keys.
 - Pick a mainnet RPC provider; fork-rehearse the full deploy sequence on a Base mainnet
   fork (`anvil --fork-url $BASE_RPC_URL`) before broadcasting.
-- Gates: Safe ceremony, dress rehearsal, audit + legal read (items 2, 3 and 4 above); a
+- Gates: Safe ceremony, dress rehearsal, audit + legal read (items 1, 2 and 3 above); a
   two-sided quoting bot for the team wallet (adapt `mm-sepolia-seed.ts`).
 
 ## Ops wallets and access

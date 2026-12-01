@@ -29,6 +29,19 @@ library MarketSetBuilder {
         string memory noSymbol,
         uint256 initialMark
     ) internal returns (MarketSet memory s) {
+        s = buildWithoutFund(usdc, insuranceFund, yesSymbol, noSymbol, initialMark);
+        insuranceFund.grantRole(insuranceFund.LIQUIDATOR_ROLE(), address(s.engine));
+    }
+
+    // Same wiring minus the shared InsuranceFund LIQUIDATOR_ROLE grant (that needs fund
+    // admin, which the caller may not hold — e.g. after the Safe role ceremony).
+    function buildWithoutFund(
+        address usdc,
+        InsuranceFund insuranceFund,
+        string memory yesSymbol,
+        string memory noSymbol,
+        uint256 initialMark
+    ) internal returns (MarketSet memory s) {
         address admin = address(this);
         s.yes = new YESToken(admin, yesSymbol, yesSymbol);
         s.no = new NOToken(admin, noSymbol, noSymbol);
@@ -48,6 +61,5 @@ library MarketSetBuilder {
         s.market.grantRole(s.market.ORACLE_ROLE(), address(s.router));
         s.yes.grantRole(s.yes.CLOB_ROLE(), address(s.engine));
         s.market.grantRole(s.market.LIQUIDATOR_ROLE(), address(s.engine));
-        insuranceFund.grantRole(insuranceFund.LIQUIDATOR_ROLE(), address(s.engine));
     }
 }
