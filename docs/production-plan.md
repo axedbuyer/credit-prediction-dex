@@ -50,7 +50,10 @@ from `Transfer` events (requirement 1 below).
 4. **Credit-event dress rehearsal on Base Sepolia** — full lifecycle on the public
    testnet with the real Safe flow: motion → pause → attest → settle, plus a live
    liquidation flag/cure/claim. (Testnet uses free faucet ETH + Circle faucet USDC —
-   zero real-money exposure.)
+   zero real-money exposure.) Status 2026-12-01: checklist + driver ready and passed locally
+   (`docs/credit-event-rehearsal.md`); the live run uses the deployer as attester because the
+   Safe ceremony is deferred. The Safe's own open/close/confirm calls are then exercised in
+   ceremony runbook step 6.
 
 ## Phases
 
