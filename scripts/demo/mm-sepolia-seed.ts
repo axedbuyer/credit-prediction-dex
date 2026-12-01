@@ -9,7 +9,7 @@
 import { createPublicClient, createWalletClient, http, parseAbi, type Address } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { baseSepolia } from 'viem/chains'
-import { signOrder, toWire, postOrder, nextNonce, type OrderInput } from './clob'
+import { signOrder, toWire, postOrder, fetchRetry, nextNonce, type OrderInput } from './clob'
 import { minGrossForNet } from '../../frontend/lib/feeMath'
 import deployments from '../../contracts/deployments/base-sepolia.json'
 
@@ -44,13 +44,20 @@ async function send(to: Address, abi: any, functionName: string, args: unknown[]
   console.log(`  ${functionName}(${args[0]}...) ok ${hash.slice(0, 14)}…`)
 }
 
+// Quote lifetime: MM_EXPIRY_DAYS (default 60). Expired quotes can't fill, and the
+// mark updater ignores them — with 7-day quotes the books silently emptied on
+// 2026-11-26 and the mark froze until a re-seed. The uptime check fails a day
+// before a side's last quote expires.
+const EXPIRY_DAYS = Number(process.env.MM_EXPIRY_DAYS ?? 60)
+const quoteExpiry = () => BigInt(Math.floor(Date.now() / 1000) + Math.round(EXPIRY_DAYS * 24 * 3600))
+
 // price in USDC per token (6-dec both sides); qty in whole tokens
 function sellOrder(token: Address, qty: number, price: number): OrderInput {
   const amountIn = BigInt(Math.round(qty * 1e6))
   return {
     maker: account.address, tokenIn: token, tokenOut: USDC,
     amountIn, minAmountOut: BigInt(Math.round(qty * price * 1e6)),
-    expiry: BigInt(Math.floor(Date.now() / 1000) + 7 * 24 * 3600), nonce: nextNonce(),
+    expiry: quoteExpiry(), nonce: nextNonce(),
   }
 }
 function buyOrder(token: Address, qty: number, price: number): OrderInput {
@@ -61,7 +68,7 @@ function buyOrder(token: Address, qty: number, price: number): OrderInput {
     // NO buys pay the carry-side fee inside the signed amountIn — sign GROSS so
     // the bid rests at the intended net price (YES buys are fee-free).
     amountIn: token === NO ? minGrossForNet(net, qty6) : net, minAmountOut: qty6,
-    expiry: BigInt(Math.floor(Date.now() / 1000) + 7 * 24 * 3600), nonce: nextNonce(),
+    expiry: quoteExpiry(), nonce: nextNonce(),
   }
 }
 
@@ -69,7 +76,10 @@ function buyOrder(token: Address, qty: number, price: number): OrderInput {
 // order-book-server directory. Absent => the mstr addresses from the deployments file.
 // Quote ladder for a --market run: centred on that market's on-chain mark c, tick
 // = min(1¢, c/4) so a 2% market still gets a sane two-sided book. Mirrors the mstr
-// ladder's shape (YES ±1/±3 ticks; NO asks at 1−c and +2 ticks, NO bid −2 ticks).
+// ladder's shape (YES ±1/±3 ticks; NO asks at 1−c +2/+4 ticks, NO bid −2 ticks).
+// YES-implied, the book is symmetric — bids c−t…c−4t, asks c+t…c+3t — so its mid is
+// exactly c and a re-seed never moves the mark (NO asks at 1−c used to put a YES bid AT
+// the mark: mid c + t/2, so each re-seed nudged the mark up half a tick).
 // MM_QTY = tokens per level on a --market ladder (default 4); the sell side needs
 // 2 × MM_QTY of each token, so that much USDC is minted.
 const QTY = Number(process.env.MM_QTY ?? 4)
@@ -81,7 +91,7 @@ function ladder(c: number): [string, OrderInput][] {
   const lv: [string, Address, 'ask' | 'bid', number][] = [
     ['YES', YES, 'ask', r(c + t)], ['YES', YES, 'ask', r(c + 3 * t)],
     ['YES', YES, 'bid', r(c - t)], ['YES', YES, 'bid', r(c - 3 * t)],
-    ['NO ', NO, 'ask', r(1 - c)], ['NO ', NO, 'ask', r(1 - c + 2 * t)],
+    ['NO ', NO, 'ask', r(1 - c + 2 * t)], ['NO ', NO, 'ask', r(1 - c + 4 * t)],
     ['NO ', NO, 'bid', r(1 - c - 2 * t)],
   ]
   return lv.map(([name, tok, side, px]) => [
@@ -95,7 +105,7 @@ async function resolveMarket(): Promise<void> {
   const i = process.argv.indexOf('--market')
   const slug = (i >= 0 ? process.argv[i + 1] : undefined) ?? process.env.MM_MARKET
   if (!slug) return
-  const res = await fetch(`${ORDER_BOOK}/markets`)
+  const res = await fetchRetry(`${ORDER_BOOK}/markets`)
   if (!res.ok) throw new Error(`GET ${ORDER_BOOK}/markets failed: ${res.status}`)
   const { markets } = (await res.json()) as { markets: Array<{ slug: string; active: boolean; creditMarket: Address; yesToken: Address; noToken: Address; clobSettlement: Address }> }
   const m = markets.find(x => x.slug === slug)

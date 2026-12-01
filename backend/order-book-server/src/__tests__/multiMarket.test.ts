@@ -129,6 +129,28 @@ describe('multi-market server (registry mode)', () => {
     expect(nope.json()).toEqual({ error: 'UnknownMarket' })
   })
 
+  it('GET /orderbook hides expired orders and prunes them from the store', async () => {
+    const live = await app.inject({ method: 'POST', url: '/order', payload: await yesBid(MSTR.clob, MSTR.yes, 1n) })
+    const dead = await app.inject({ method: 'POST', url: '/order', payload: await yesAsk(MSTR.clob, MSTR.yes, 2n) })
+    expect(live.statusCode).toBe(201)
+    expect(dead.statusCode).toBe(201)
+    const deadId = dead.json().orderId
+    // age the ask past its expiry (an order can't be POSTed already expired)
+    const stored = (await store.getOrder(deadId))!
+    await store.saveOrder(deadId, { ...stored, expiry: String(Math.floor(Date.now() / 1000) - 1) })
+
+    const book = (await app.inject({ method: 'GET', url: '/orderbook?market=mstr' })).json()
+    expect(book.bids.map((o: { id: string }) => o.id)).toEqual([live.json().orderId])
+    expect(book.asks).toEqual([])
+    await vi.waitFor(async () => {
+      expect(await store.getOrder(deadId)).toBeNull()
+      expect(await store.getAskIds('mstr')).toEqual([])
+    })
+    // the live order is untouched, and its nonce (and the expired one's) stays used
+    expect(await store.getOrder(live.json().orderId)).not.toBeNull()
+    expect(await store.isNonceUsed('mstr', MAKER.address, '2')).toBe(true)
+  })
+
   it('400 InvalidTokenPair: neither or both legs USDC, or a non-token address of a market', async () => {
     const neither = await sign(MSTR.clob, { tokenIn: MSTR.yes, tokenOut: MSTR.no, amountIn: 1n, minAmountOut: 1n, nonce: 1n })
     expect((await app.inject({ method: 'POST', url: '/order', payload: neither })).json()).toEqual({ error: 'InvalidTokenPair' })

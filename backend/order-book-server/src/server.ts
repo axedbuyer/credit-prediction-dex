@@ -524,10 +524,28 @@ export async function buildApp(
       Promise.all(askIds.map(id => store.getOrder(id))),
     ])
 
-    return {
-      bids: bidResults.filter((o): o is StoredOrder => o !== null),
-      asks: askResults.filter((o): o is StoredOrder => o !== null),
-    }
+    // Expired orders can never fill on-chain, so they are never served (the
+    // matching engine and the mark updater read this same route) and are pruned
+    // here — expiry is an objective, published removal reason (Order removal
+    // policy). Same clock and comparison as POST /order's `Order expired` check.
+    // Pruning is best-effort: a failed delete just retries on the next GET.
+    const nowSecs = BigInt(Math.floor(Date.now() / 1000))
+    const live = (orders: (StoredOrder | null)[], side: 'bid' | 'ask'): StoredOrder[] =>
+      orders.filter((o): o is StoredOrder => {
+        if (o === null) return false
+        let expired = false
+        try { expired = BigInt(o.expiry) <= nowSecs } catch { /* unparsable: keep */ }
+        if (expired) {
+          void (async () => {
+            await store.deleteOrder(o.id)
+            if (side === 'bid') await store.removeBid(slug, o.id)
+            else await store.removeAsk(slug, o.id)
+          })().catch(() => {})
+        }
+        return !expired
+      })
+
+    return { bids: live(bidResults, 'bid'), asks: live(askResults, 'ask') }
   })
 
   return app

@@ -54,6 +54,12 @@
 #      settled). A 503 is re-checked once ~45s later before failing.
 #      Per-market lastError and settlerLowBalance only warn — settler gas is
 #      enforced by check 6.
+#   8. live quotes                -> every ACTIVE market (order-book-server
+#      /markets) must have at least one bid AND one ask that is still valid for
+#      QUOTE_MIN_REMAINING_SECONDS (24h). The team seed quotes carry an expiry;
+#      when they lapse the books are empty and the mark updater freezes the mark
+#      (it logs [ALERT] only in Railway, which nobody watches) — this fails a
+#      day BEFORE that so the owner can re-seed (scripts/demo/mm-sepolia-seed.ts).
 
 name: Uptime Monitor
 
@@ -74,6 +80,8 @@ env:
   LIQUIDATOR_BOT_HEALTH_URL: https://liquidator-bot-production-1939.up.railway.app/health
   LIQUIDATOR_BOT_STALE_SECONDS: "600"
   MATCHING_ENGINE_HEALTH_URL: https://matching-engine-production-f04c.up.railway.app/health
+  ORDER_BOOK_SERVER_URL: https://order-book-server-production-9bb6.up.railway.app
+  QUOTE_MIN_REMAINING_SECONDS: "86400" # fail when a side's last live quote expires within 24h
   # Hot wallets (public addresses) and their minimum ETH balances, in wei.
   #   keeper   — accrueFunding x3 markets/day + flags; min 0.0005 ETH
   #   settler  — verifyAndSettle per fill (~2e-6 ETH each); min 0.0001 ETH
@@ -383,6 +391,40 @@ jobs:
             exit 1
           fi
 
+      - name: live quotes on every active market
+        id: check-quotes
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          curl -sS --max-time 20 --retry 2 --retry-delay 10 --retry-all-errors \
+            -o /tmp/markets.json "$ORDER_BOOK_SERVER_URL/markets"
+          slugs=$(jq -r '.markets[] | select(.active) | .slug' /tmp/markets.json)
+          now=$(date +%s)
+          need=$(( now + QUOTE_MIN_REMAINING_SECONDS ))
+          failed=0
+          for slug in $slugs; do
+            curl -sS --max-time 20 --retry 2 --retry-delay 10 --retry-all-errors \
+              -o /tmp/book.json "$ORDER_BOOK_SERVER_URL/orderbook?market=$slug"
+            for side in bids asks; do
+              # latest expiry among quotes still live now (the server already hides expired ones)
+              last=$(jq -r --argjson now "$now" "[.${side}[] | .expiry | tonumber | select(. > \$now)] | max // 0" /tmp/book.json)
+              count=$(jq -r --argjson now "$now" "[.${side}[] | select((.expiry | tonumber) > \$now)] | length" /tmp/book.json)
+              if [ "$count" -eq 0 ]; then
+                echo "::error::[$slug] no live $side — the book is empty on that side and the mark is frozen; re-seed (scripts/demo/mm-sepolia-seed.ts)"
+                failed=1
+              elif [ "$last" -lt "$need" ]; then
+                echo "::error::[$slug] every live $side expires by $(date -u -d @"$last" '+%F %H:%M') UTC (< 24h) — re-seed soon"
+                failed=1
+              else
+                echo "[$slug] $side: $count live, last expires $(date -u -d @"$last" '+%F %H:%M') UTC"
+              fi
+            done
+          done
+          if [ "$failed" -ne 0 ]; then
+            exit 1
+          fi
+          echo "live quotes: OK"
+
       - name: Summarize results
         if: always()
         run: |
@@ -407,6 +449,7 @@ jobs:
           check "liquidator-bot /health"            "${{ steps.check-bot.outcome }}"
           check "hot-wallet gas balances"           "${{ steps.check-gas.outcome }}"
           check "matching-engine /health"           "${{ steps.check-me.outcome }}"
+          check "live quotes"                       "${{ steps.check-quotes.outcome }}"
 
           if [ "$failed" -eq 1 ]; then
             echo "::error::one or more uptime checks failed — see logs above for details"
