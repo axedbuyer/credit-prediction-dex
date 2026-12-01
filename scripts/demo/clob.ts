@@ -82,8 +82,26 @@ export function toWire(order: OrderInput, signature: Hex): WireOrder {
   }
 }
 
+// Retries network-level failures (connect timeout / reset) with a short per-attempt
+// timeout; HTTP errors are returned as-is. Safe for POST /order: a resent signed order
+// carries the same nonce, and the server rejects a reused nonce, so it can't post twice.
+export async function fetchRetry(url: string, init?: RequestInit, attempts = Number(process.env.FETCH_ATTEMPTS ?? 8)): Promise<Response> {
+  let last: unknown
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      return await fetch(url, { ...init, signal: AbortSignal.timeout(Number(process.env.FETCH_TIMEOUT_MS ?? 5000)) })
+    } catch (e) {
+      last = e
+      const code = (e as { cause?: { code?: string } }).cause?.code ?? (e as Error).name
+      if (i < attempts) console.log(`  network error (${code}) on ${url} — retry ${i}/${attempts - 1}`)
+      await sleep(500 * i)
+    }
+  }
+  throw last
+}
+
 export async function postOrder(orderBookUrl: string, wire: WireOrder): Promise<{ orderId?: string; error?: string; status: number }> {
-  const res = await fetch(`${orderBookUrl}/order`, {
+  const res = await fetchRetry(`${orderBookUrl}/order`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(wire),
@@ -93,7 +111,7 @@ export async function postOrder(orderBookUrl: string, wire: WireOrder): Promise<
 }
 
 export async function getOrderBook(orderBookUrl: string): Promise<{ bids: WireOrder[]; asks: WireOrder[] }> {
-  const res = await fetch(`${orderBookUrl}/orderbook`)
+  const res = await fetchRetry(`${orderBookUrl}/orderbook`)
   return res.json() as Promise<{ bids: WireOrder[]; asks: WireOrder[] }>
 }
 

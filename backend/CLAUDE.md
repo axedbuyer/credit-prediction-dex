@@ -32,7 +32,9 @@ CI fails on drift).
 - `GET /markets` → `{ mode, markets: [{ slug, entityName, entityType, active, creditMarket, yesToken,
   noToken, clobSettlement, oracleRouter, liquidationEngine, startBlock }] }` (never rate-limited).
 - `GET /orderbook?market=<slug>` → `{ bids, asks }` for that market; no param = `mstr` (back-compat);
-  unknown slug → `404 UnknownMarket`.
+  unknown slug → `404 UnknownMarket`. Never serves an expired order (`expiry <= now`, the same
+  check as `POST /order`) and prunes it from Redis in the background (nonce stays used) — the
+  matching engine and the mark updater read this route.
 - `POST /order` — body unchanged. The market is DERIVED from the order's non-USDC token
   (`directory.byAddress`), never trusted from the client. Checked before signature/chain work:
   exactly one leg USDC and the other that market's YES/NO else `400 InvalidTokenPair`; token in no

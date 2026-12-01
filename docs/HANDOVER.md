@@ -83,12 +83,18 @@ full redeploy under a new registry, because CreditMarket changed.
   ~4–5×/day) plus manual dispatch. It checks every `/health` above (incl. the matching-engine
   loop and `settlerWired`, and the holder-index error), the frontend, funding-keeper
   staleness via `lastFundingTime`, the liquidator float vs the InsuranceFund, and hot-wallet
-  gas (it does not watch the mark-updater yet). A failed run's GitHub email is the alert.
+  gas, and that every active book has a live bid and ask valid for ≥ 24h (so it fails a day
+  before the seed quotes expire; the mark-updater itself has no public URL — its `[ALERT]`s
+  are only in Railway logs). A failed run's GitHub email is the alert.
   Green after the batch-4 flip (manual run 2026-11-19). Update the address/URL constants at
   the top of the workflow after any redeploy.
 - **Liquidity**: the deployer quotes resting ladders on each book via
-  `scripts/demo/mm-sepolia-seed.ts --market <slug>` (`MM_QTY` tokens per level, default 4;
-  re-seeded after every batch — 2026-11-19 for batch 4).
+  `scripts/demo/mm-sepolia-seed.ts --market <slug>` (`MM_QTY` tokens per level, default 4 —
+  use 10 so books clear the mark-updater's 10-token depth; `MM_EXPIRY_DAYS`, default 60).
+  Re-seed after every batch and before the quotes expire: the 7-day quotes of 2026-11-19
+  lapsed on 11-26 and froze the marks unnoticed until 12-01. Re-seeding mints nothing while
+  the deployer still holds ≥ 2 × `MM_QTY` of each outcome token; it only needs USDC for the bids.
+  The order-book server hides and prunes expired orders.
 
 ### Tests and CI
 
@@ -255,9 +261,9 @@ gets 403). The Etherscan key in `contracts/.env` is rejected.
 - **The mark-updater's filters decide whether it can price at all.** It ignores a book
   until `MARK_BOOK_MIN_DEPTH` tokens rest per side (YES-implied: NO orders mirrored at
   1 − price) and fills until `MARK_MIN_FILL_VOLUME` tokens trade in the TWAP window; with
-  neither it sends nothing and logs a 6-hourly `[ALERT]`. The seed ladder's first NO ask sits
-  exactly at 1 − mark (= a YES bid AT the mark), so the seeded book's mid is half a tick above
-  the seed mark — expect that one small first update. `LOG_CHUNK_BLOCKS` must stay ≤ 200 on
+  neither it sends nothing and logs an hourly `[ALERT]` after 6 h. Expired orders don't count.
+  The seed ladder is symmetric around the on-chain mark, so a re-seed doesn't move it (until
+  PR #34 the first NO ask sat AT the mark, so every seed nudged the mark up half a tick). `LOG_CHUNK_BLOCKS` must stay ≤ 200 on
   the public RPC.
 - **PriceChart draws the mark from `MarkUpdated` events** (a stepped line; timestamps from the
   same-block `FundingAccrued`) plus a live `currentMark` tail. Its log queries go to
