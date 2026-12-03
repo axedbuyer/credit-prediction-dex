@@ -121,7 +121,11 @@ Tests that assert maker/taker must pin order timestamps (a `Date.now()` pair fla
    `register` are Safe transactions — runbook §5); fold in the deploy-script fix below.
 2. **Credit-event dress rehearsal on Sepolia** (requirement 4) — batch 4 flow: open motion
    → flag + claim + Pay carry during it → close (No: escrow paid) on one market, and confirm
-   (Yes: refunds, settleYES) on a throwaway market, run through the Safe. Gate for mainnet.
+   (Yes: refunds, settleYES) on a throwaway market. Gate for mainnet. **Checklist + driver
+   READY, passed locally 2026-12-01:** `docs/credit-event-rehearsal.md`,
+   `scripts/demo/credit-event-rehearsal.ts`, `scripts/smoke/rehearsal-local.sh`. It runs with
+   the deployer as attester, since the Safe ceremony is deferred, on throwaway market `rhsl`.
+   Waiting on the owner to run the live steps.
    (A short open/close motion on mstr already passed on 2026-11-19 — see the batch-4 runbook
    Record.) DC site `robots.txt` disallows bots: monitoring stays manual unless the operator
    permits automation. Also confirm each launch name has ISDA DC coverage — the deck claims it.

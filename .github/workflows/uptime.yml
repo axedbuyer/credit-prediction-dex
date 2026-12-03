@@ -60,6 +60,8 @@
 #      when they lapse the books are empty and the mark updater freezes the mark
 #      (it logs [ALERT] only in Railway, which nobody watches) — this fails a
 #      day BEFORE that so the owner can re-seed (scripts/demo/mm-sepolia-seed.ts).
+#      Slugs in QUOTE_CHECK_SKIP_SLUGS are skipped: `rhsl` is the throwaway
+#      credit-event rehearsal market (docs/credit-event-rehearsal.md), never seeded.
 
 name: Uptime Monitor
 
@@ -82,6 +84,7 @@ env:
   MATCHING_ENGINE_HEALTH_URL: https://matching-engine-production-f04c.up.railway.app/health
   ORDER_BOOK_SERVER_URL: https://order-book-server-production-9bb6.up.railway.app
   QUOTE_MIN_REMAINING_SECONDS: "86400" # fail when a side's last live quote expires within 24h
+  QUOTE_CHECK_SKIP_SLUGS: "rhsl" # space-separated; markets with no team quotes by design
   # Hot wallets (public addresses) and their minimum ETH balances, in wei.
   #   keeper   — accrueFunding x3 markets/day + flags; min 0.0005 ETH
   #   settler  — verifyAndSettle per fill (~2e-6 ETH each); min 0.0001 ETH
@@ -403,6 +406,10 @@ jobs:
           need=$(( now + QUOTE_MIN_REMAINING_SECONDS ))
           failed=0
           for slug in $slugs; do
+            if [[ " $QUOTE_CHECK_SKIP_SLUGS " == *" $slug "* ]]; then
+              echo "[$slug] skipped (QUOTE_CHECK_SKIP_SLUGS)"
+              continue
+            fi
             curl -sS --max-time 20 --retry 2 --retry-delay 10 --retry-all-errors \
               -o /tmp/book.json "$ORDER_BOOK_SERVER_URL/orderbook?market=$slug"
             for side in bids asks; do
