@@ -121,11 +121,16 @@ Tests that assert maker/taker must pin order timestamps (a `Date.now()` pair fla
    `register` are Safe transactions — runbook §5); fold in the deploy-script fix below.
 2. **Credit-event dress rehearsal on Sepolia** (requirement 4) — batch 4 flow: open motion
    → flag + claim + Pay carry during it → close (No: escrow paid) on one market, and confirm
-   (Yes: refunds, settleYES) on a throwaway market. Gate for mainnet. **Checklist + driver
-   READY, passed locally 2026-12-01:** `docs/credit-event-rehearsal.md`,
-   `scripts/demo/credit-event-rehearsal.ts`, `scripts/smoke/rehearsal-local.sh`. It runs with
-   the deployer as attester, since the Safe ceremony is deferred, on throwaway market `rhsl`.
-   Waiting on the owner to run the live steps.
+   (Yes: refunds, settleYES) on a throwaway market. Gate for mainnet. **DONE — passed live
+   2026-12-03/04** on throwaway market `rhsl` (now confirmed, paused and inactive), with the
+   deployer as attester since the Safe ceremony is deferred: record in
+   `docs/credit-event-rehearsal.md` §6. The Safe's own close/confirm calls get exercised in
+   ceremony runbook step 6. Two follow-ups from the run:
+   - **Trading isn't blocked on a confirmed market** (CLOB, order book, matching engine,
+     TradePanel): an order resting at confirmation can still fill. Off-chain fix proposed;
+     dropping resting orders needs an owner decision on the Order removal policy. Fix before
+     mainnet.
+   - Liquidator bot `/health` `usdcBalance` is only refreshed on a claim attempt.
    (A short open/close motion on mstr already passed on 2026-11-19 — see the batch-4 runbook
    Record.) DC site `robots.txt` disallows bots: monitoring stays manual unless the operator
    permits automation. Also confirm each launch name has ISDA DC coverage — the deck claims it.
