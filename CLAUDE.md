@@ -32,7 +32,7 @@ wallets, same economics; CTF is a V2 option.)
 - Tests: `cd contracts && forge test` (incl. stateful invariant suites);
   vitest in `backend/{order-book-server,matching-engine,keepers}`; multi-market anvil smoke
   `scripts/smoke/run-smoke.sh` (≈1 min). Frontend: type-check only. Counts: `docs/HANDOVER.md`.
-- Mainnet blockers (Safe role ceremony, credit-event dress rehearsal, audit — deferred by
+- Mainnet blockers (Safe role ceremony, a trading guard on confirmed markets, audit — deferred by
   the owner — legal read, unsafe deploy-script defaults): `docs/HANDOVER.md` "Open work".
 - Redeploying: `docs/redeploy-guide.md` + the latest `docs/redeploy-batch*-runbook.md`. Any
   CreditMarket change means a full new contract set per market under a new registry.

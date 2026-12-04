@@ -50,10 +50,11 @@ from `Transfer` events (requirement 1 below).
 4. **Credit-event dress rehearsal on Base Sepolia** — full lifecycle on the public
    testnet with the real Safe flow: motion → pause → attest → settle, plus a live
    liquidation flag/cure/claim. (Testnet uses free faucet ETH + Circle faucet USDC —
-   zero real-money exposure.) Status 2026-12-01: checklist + driver ready and passed locally
-   (`docs/credit-event-rehearsal.md`); the live run uses the deployer as attester because the
-   Safe ceremony is deferred. The Safe's own open/close/confirm calls are then exercised in
-   ceremony runbook step 6.
+   zero real-money exposure.) ✅ **Passed live 2026-12-03/04** on throwaway market `rhsl`
+   (`docs/credit-event-rehearsal.md` §6), with the deployer as attester because the Safe
+   ceremony is deferred; the Safe's own open/close/confirm calls are exercised in ceremony
+   runbook step 6. Open finding: trading isn't blocked on a confirmed market (off-chain fix
+   before mainnet).
 
 ## Phases
 
@@ -128,8 +129,8 @@ from `Transfer` events (requirement 1 below).
 ### Phase 4 — Mainnet launch (~1 week)
 
 - Deploy + verify via the hardened pipeline; run the role ceremony. Gate: the dress
-  rehearsal (requirement 4) must be signed off on Sepolia first — **not yet done**; it
-  depends on the Safe from requirement 2.
+  rehearsal (requirement 4) — ✅ passed on Sepolia 2026-12-03/04 with the deployer as
+  attester; the Safe's calls are covered by ceremony runbook step 6.
 - Seed liquidity: simple two-sided quoting bot for the team wallet (adapt the demo
   market-maker) — without it there is no market.
 - Write the two missing runbooks: deploy/rollback, and incident response (keeper down,

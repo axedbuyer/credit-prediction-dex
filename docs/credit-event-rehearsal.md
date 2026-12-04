@@ -10,7 +10,7 @@ The deployer key is the attester for now: the Safe role ceremony is deferred (`d
 
 - **Driver:** `scripts/demo/credit-event-rehearsal.ts`. It has one subcommand per step, and each action re-reads the chain and asserts the expected state (`CHECK ok …`; a failed check exits non-zero).
 - **Local run:** `scripts/smoke/rehearsal-local.sh` runs every step against the anvil smoke stack (§5).
-- **Status:** passed locally 2026-12-01. Not yet run live (§6 Record).
+- **Status:** passed locally 2026-12-01; **passed live on Base Sepolia 2026-12-03/04** (§6 Record), with two follow-up findings.
 
 ## 1. Why a throwaway market
 
@@ -109,8 +109,8 @@ Leg 2 can follow the same evening or the next day.
 6. **The keeper flags at its run; the bot claims within about 30 seconds:** `R wait --until claimed --timeout-min 60`, started just before the run.
    - Checks: taker Upbet 0 and flag cleared; liquidator holds the Upbet; liquidator refund > 0; InsuranceFund refund 0.
 7. **Restore the mark right away:** `R set-mark --pct 50`. The bot then reprices its resale ask to the mark within about 30 seconds.
-8. **Close the motion (DC No):**
-   - `/admin`, connected as the deployer, → **Close motion**; or `R close`.
+8. **Close the motion (DC No):** `R close`.
+   - Until the Safe ceremony, only the deployer key (in `contracts/.env`) can close or confirm, and it has no browser wallet, so this and step 13 run from the command line. The on-call wallet can only open.
    - Then `R settle --who deployer`. Check: escrow paid out.
 
 ### Leg 2: motion → Pay carry → hold switch → DC Yes
@@ -123,11 +123,12 @@ Leg 2 can follow the same evening or the next day.
     - `R settle --who deployer` (escrow recorded).
 12. **Hold switch (owner, Railway):**
     ```bash
-    railway variable set DC_YES_HOLD=rhsl -s funding-keeper && railway redeploy -s funding-keeper --yes
-    railway variable set DC_YES_HOLD=rhsl -s liquidator-bot && railway redeploy -s liquidator-bot --yes
+    railway variable set DC_YES_HOLD=rhsl -s funding-keeper
+    railway variable set DC_YES_HOLD=rhsl -s liquidator-bot
     ```
-    Then `R verify hold`: the bot's `/health` `dcYesHold` includes `rhsl`.
-13. **Confirm (DC Yes):** `R confirm`, or `/admin` → **Confirm credit event**. Checks: confirmed, paused, motion #2 resolved Yes.
+    `variable set` starts a deployment by itself (Railway CLI 5.x); a chained `railway redeploy` fails while it builds.
+    Wait for both deployments, then `R verify hold`: the bot's `/health` `dcYesHold` includes `rhsl`. The keeper logs `[hold] DC_YES_HOLD active for: rhsl` at startup (`railway logs -s funding-keeper`).
+13. **Confirm (DC Yes):** `R confirm` (command line, see step 8). Checks: confirmed, paused, motion #2 resolved Yes.
 14. **Payouts:**
     - `R settle-yes`. Check: the taker gets $1 × 10 plus its refund.
       Optional: redeem from Portfolio instead.
@@ -137,14 +138,14 @@ Leg 2 can follow the same evening or the next day.
 
 ### Cleanup
 
-15. Remove the hold, then redeploy both services. `variable delete` doesn't restart a service:
+15. Remove the hold, then redeploy both services. Unlike `variable set`, `variable delete` doesn't start a deployment (checked live):
     ```bash
     railway variable delete DC_YES_HOLD -s funding-keeper && railway redeploy -s funding-keeper --yes
     railway variable delete DC_YES_HOLD -s liquidator-bot && railway redeploy -s liquidator-bot --yes
     ```
 16. Delist:
     ```bash
-    cast send 0x36a1507fef705E8760d40bD8c959F40d242e342a "setActiveBySlug(string,bool)" rhsl false \
+    ~/.foundry/bin/cast send 0x36a1507fef705E8760d40bD8c959F40d242e342a "setActiveBySlug(string,bool)" rhsl false \
       --rpc-url https://sepolia.base.org --private-key $DEPLOYER_PRIVATE_KEY
     ```
     Delist once the payouts are checked: a resolved throwaway market has no reason to stay on the site. The keeper keeps accruing on it either way, so uptime stays green.
@@ -152,7 +153,7 @@ Leg 2 can follow the same evening or the next day.
     - [ ] Run the uptime workflow manually: green.
 17. **Record:**
     - fill in §6;
-    - move `deployments/base-sepolia/markets/rhsl.json` to `deployments/base-sepolia/archive/`;
+    - move `deployments/base-sepolia/markets/rhsl.json` to `deployments/base-sepolia/archive/batch4/markets/`;
     - HANDOVER "Open work" item 2 done;
     - `docs/production-plan.md` requirement 4.
 
@@ -187,4 +188,32 @@ Total warp stays under the liquidator bot's 24-hour order TTL. The bot dates its
 
 ## 6. Record
 
-_Not yet run live._
+**Passed live on Base Sepolia, 2026-12-03 07:10 UTC → 2026-12-04 12:35 UTC**, against the hosted stack, with the deployer as attester. Every scripted check held. The owner ran each transaction and Railway change; the rest was verified read-only.
+
+`rhsl` contracts: CreditMarket `0xd31868372D919f7Fd60FA2922CE37560C0144100`, OracleRouter `0x0f9aECB3E30104D301Bf9A3dFA8139FaE5A7F788`, YES `0x8Bf14d06db12d1e9cbFecA592b53f46712700996`, NO `0xAA97b2761DcabB819Cb63f49e21F6F558486FBe9`, registry market id 3. Deployment JSON: `contracts/deployments/base-sepolia/archive/batch4/markets/rhsl.json`.
+
+| Step | When (UTC) | Result |
+|---|---|---|
+| 1. List `rhsl` | 12-03 07:10 | 26 txs, blocks 66799928–66799931, 0.000058 ETH. Roles as printed; order book, matching engine and site picked it up. |
+| 2. Taker buys 10 Upbet | 12-03, before 07:15 | Filled at 50% from the deployer's ask |
+| 3. Open motion #1 | 12-03 07:15:30 | From the on-call wallet via `/admin` (router event names `0x7587…62f9`; EIP-7702 account with sponsored gas, so its EOA nonce and ETH didn't move). Banner shown. |
+| 4. Deployer settles | 12-03 14:42 | Pre-EDD carry $0.000015 paid; **escrow $0.002946** |
+| 5. Crash | 12-03 14:52 | Mark 50% → 0.030653%; taker seizable; normal case (owed $0.003023 ≤ m×Q $0.003065); nobody else seizable |
+| 6. Flag + claim | 12-03 16:00:00 / 16:00:26 | Keeper flagged at its run; bot claimed 26 s later, paying $0.003024 (= owed). **Liquidator refund $0.003008**; InsuranceFund paid nothing. The bot posted its resale ask at the mark at once. |
+| 7. Restore mark | 12-04 06:00:05 | 50%; the bot repriced its ask to 50% within 25 s |
+| 8. Close (DC No) + settle | 12-04 06:02 | Motion #1 resolved No; deployer +$0.003029 = **escrow $0.002946 paid** + post-EDD credit since its last settle |
+| 9. Taker buys the resale Upbet | 12-04 06:03 | Filled from the bot's 50% ask: taker −$5.00; bot +$4.97497 (fee $0.025 split 50/50 team / fund); the bot's motion #1 **refund lapsed** ($0.003008 → $0) |
+| 10. Open motion #2 | 12-04 06:04:40 | On-call wallet via `/admin`, block 67212059 |
+| 11. Pay carry + deployer settle | 12-04 11:39–11:40 | Taker paid $0.002217; **refund $0.002211** (the post-EDD part). Deployer **escrow $0.002215** |
+| 12. `DC_YES_HOLD=rhsl` | 12-04 11:41–11:42 | Both services redeployed; keeper log `[hold] DC_YES_HOLD active for: rhsl`; bot `/health` `dcYesHold ["rhsl"]`, log `rhsl: DC_YES_HOLD set — no claims in this market` |
+| 13. Confirm (DC Yes) | 12-04 11:44 | Confirmed, paused, motion #2 resolved Yes; the taker's small post-EDD owed voided |
+| 14. Payouts | 12-04 11:45–11:51 | `settleYES` paid **$10.002211** for 10 Upbet (refund included); deployer **escrow $0.002215 voided**; liquidator settle a no-op. Market left with 6 wei of USDC dust, 0 Upbet and 10 worthless Downbet outstanding. Site: confirmed-event banner on the market page; `/admin` shows Paused. |
+| 15. Hold removed | 12-04 12:34 | `variable delete` didn't redeploy; manual redeploy of both; bot `dcYesHold []`, no `[hold]` line in the keeper log |
+| 16. Delist | 12-04 12:35 | `setActiveBySlug(rhsl,false)` tx `0xa7c97754b376b2da50f4316f96d4882618a3f27737dfe6fee73488d6fb0f2584`; gone from the site; uptime workflow green |
+
+**Findings** (none in the credit-event contracts or keepers):
+
+1. **Trading isn't blocked on a confirmed market.** `CLOBSettlement.fillOrders` checks neither pause nor `creditEventConfirmed`, and neither the order book, the matching engine nor TradePanel does either. An order resting at confirmation can still fill: a Downbet bid hit with now-worthless Downbets, or an Upbet ask under $1 lifted and redeemed at $1. `rhsl`'s book was empty, so nothing happened here. Proposed off-chain fix: the order book rejects new orders on a confirmed market and drops resting ones, the matching engine skips it, TradePanel disables trading. Dropping resting orders needs the owner to add "the market's credit event is confirmed" to the Order removal policy. An on-chain guard in `fillOrders` waits for the next contract batch.
+2. **Liquidator bot `/health` `usdcBalance` is stale.** It is read only when a claim is attempted (`backend/keepers/liquidator-bot.ts`), so after the resale it still showed 30 USDC while the bot held 34.97; the float-shortfall alert uses the same value. Fix: refresh it every cycle.
+
+Runbook corrections made after the run: close and confirm are command-line steps until the Safe exists (the deployer key has no browser wallet); `railway variable set` deploys by itself, `variable delete` doesn't; `cast` by full path.
